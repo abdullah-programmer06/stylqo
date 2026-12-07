@@ -1,0 +1,50 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isStoreDocPresent() {
+      return exists(/databases/$(database)/documents/stylqo/store);
+    }
+
+    function storeData() {
+      return get(/databases/$(database)/documents/stylqo/store).data;
+    }
+
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.token.email == 'stylqo@gmail.com' ||
+        (
+          request.auth.token.email == 'abubokkorbaqi@gmail.com' &&
+          (
+            !isStoreDocPresent() ||
+            !(
+              'revokedDefaultAdmins' in storeData() &&
+              'abubokkorbaqi@gmail.com' in storeData().revokedDefaultAdmins
+            )
+          )
+        ) ||
+        (
+          isStoreDocPresent() &&
+          'adminEmails' in storeData() &&
+          request.auth.token.email in storeData().adminEmails
+        )
+      );
+    }
+
+    // Storefront catalog, banners, coupons, and settings
+    match /stylqo/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Customer orders
+    match /orders/{orderId} {
+      allow create: if request.auth != null;
+      allow read: if request.auth != null && (
+        isAdmin() ||
+        resource.data.customerId == request.auth.uid ||
+        resource.data.customerEmail == request.auth.token.email
+      );
+      allow update, delete: if isAdmin();
+    }
+  }
+}
